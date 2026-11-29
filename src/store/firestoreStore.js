@@ -118,16 +118,17 @@ export class FirestoreStore {
   }
 
   async listActiveSessions(cafeId) {
-    const now = Timestamp.now();
+    const nowMs = Date.now();
     const snap = await this.db
       .collection("cafes")
       .doc(cafeId)
       .collection("sessions")
       .where("status", "==", "active")
-      .where("expires_at", ">", now)
       .limit(50)
       .get();
-    return snap.docs.map((d) => hydrateSession(d.id, d.data()));
+    return snap.docs
+      .map((d) => hydrateSession(d.id, d.data()))
+      .filter((s) => s.expires_at > nowMs);
   }
 
   async extendSession(cafeId, sessionId, extraMs) {
@@ -198,12 +199,19 @@ export class FirestoreStore {
     const nowMs = Date.now();
     const matchesRef = this.db.collection("cafes").doc(cafeId).collection("matches");
     const [asA, asB] = await Promise.all([
-      matchesRef.where("session_a", "==", sessionA).where("session_b", "==", sessionB).get(),
-      matchesRef.where("session_a", "==", sessionB).where("session_b", "==", sessionA).get()
+      matchesRef.where("session_a", "==", sessionA).get(),
+      matchesRef.where("session_a", "==", sessionB).get()
     ]);
     const candidates = [...asA.docs, ...asB.docs]
       .map((d) => hydrateMatch(d.id, d.data()))
-      .filter((m) => m.expires_at > nowMs && m.consent_a !== "declined" && m.consent_b !== "declined");
+      .filter(
+        (m) =>
+          ((m.session_a === sessionA && m.session_b === sessionB) ||
+            (m.session_a === sessionB && m.session_b === sessionA)) &&
+          m.expires_at > nowMs &&
+          m.consent_a !== "declined" &&
+          m.consent_b !== "declined"
+      );
     return candidates[0] || null;
   }
 
