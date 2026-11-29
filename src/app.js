@@ -224,7 +224,7 @@ export function createApp({ config, store, gemini }) {
     if (err instanceof ValidationError) {
       return res.status(400).json({ error: err.message });
     }
-    logEvent("ERROR", "unhandled_request_error", { error_name: err?.name || "Error" });
+    logEvent("ERROR", "unhandled_request_error", { error_name: err?.name || "Error", error_message: err?.message || "", error_stack: err?.stack || "" });
     return res.status(500).json({ error: "Something went wrong. Please try again." });
   });
 
