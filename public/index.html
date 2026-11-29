@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TableSpark — Café Conversation Cards</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <div class="brand-badge">☕ TableSpark</div>
+        <p class="brand-sub">Opt-in café icebreakers. Nothing is shared unless you both say yes.</p>
+      </header>
+
+      <div id="alert-box" class="alert hidden" role="alert"></div>
+
+      <!-- View 1: Check-In -->
+      <section id="checkin-view" class="card">
+        <h1>Check in to your café</h1>
+        <p class="muted">
+          Scan a table code or pick one of our demo cafés, choose <strong>3 interests</strong>, and see a
+          shared Conversation Card.
+        </p>
+
+        <form id="checkin-form" novalidate>
+          <label class="field-label" for="cafe-code">Café Room Code</label>
+          <input
+            id="cafe-code"
+            name="cafe_code"
+            type="text"
+            placeholder="e.g. ROAST42"
+            maxlength="24"
+            autocomplete="off"
+            required
+          />
+          <div id="cafe-pills" class="cafe-pills" aria-label="Sample cafés"></div>
+
+          <div class="tag-header">
+            <label class="field-label">Pick exactly 3 interests</label>
+            <span id="tag-counter" class="counter">0 / 3</span>
+          </div>
+          <div id="tag-grid" class="tag-grid" role="group" aria-label="Interest tags"></div>
+
+          <label class="field-label" for="alias-input">
+            First name or nickname <span class="badge-private">Private until mutual yes</span>
+          </label>
+          <input
+            id="alias-input"
+            name="alias"
+            type="text"
+            placeholder="e.g. Sam"
+            maxlength="24"
+            required
+          />
+
+          <label class="field-label" for="seat-input">
+            Seat hint (optional) <span class="badge-private">Private until mutual yes</span>
+          </label>
+          <input
+            id="seat-input"
+            name="seat_hint"
+            type="text"
+            placeholder="e.g. Window bar, green tote"
+            maxlength="40"
+          />
+
+          <div class="privacy-note">
+            <strong>Privacy promise:</strong> Other guests never see your name, seat hint, or profile unless
+            you <em>both</em> tap <strong>Open to chat</strong>. Sessions auto-expire in 90 minutes.
+          </div>
+
+          <button id="checkin-btn" type="submit" class="btn btn-primary" disabled>
+            Check in &amp; open lounge
+          </button>
+        </form>
+      </section>
+
+      <!-- View 2: Lounge & Conversation Card -->
+      <section id="lounge-view" class="hidden">
+        <div class="card lounge-status">
+          <div>
+            <div id="lounge-cafe-name" class="cafe-title"></div>
+            <div id="lounge-meta" class="muted small"></div>
+          </div>
+          <div class="lounge-actions">
+            <button id="extend-btn" type="button" class="btn btn-ghost btn-sm">Still here (+60m)</button>
+            <button id="leave-btn" type="button" class="btn btn-danger-outline btn-sm">Leave café</button>
+          </div>
+        </div>
+
+        <div id="my-tags-bar" class="my-tags"></div>
+
+        <!-- Active Match Card -->
+        <div id="match-card" class="card spark-card hidden">
+          <div class="spark-pill">✨ Anonymous Conversation Card</div>
+          <h2 id="match-title"></h2>
+          <div id="match-shared-tags" class="shared-tags"></div>
+          <p id="match-prompt" class="spark-prompt"></p>
+
+          <div class="questions-box">
+            <div class="questions-label">Easy openers</div>
+            <ul id="match-questions"></ul>
+          </div>
+
+          <div id="consent-controls" class="consent-row">
+            <button id="accept-btn" type="button" class="btn btn-primary">Open to chat</button>
+            <button id="decline-btn" type="button" class="btn btn-ghost">Pass</button>
+          </div>
+
+          <div id="waiting-banner" class="status-banner waiting hidden">
+            You tapped <strong>Open to chat</strong>. Waiting to see if they’re free too—your name and seat
+            are still hidden until they accept.
+          </div>
+
+          <div id="reveal-banner" class="status-banner revealed hidden">
+            <div class="reveal-heading">It’s a mutual spark!</div>
+            <p class="reveal-line">
+              Say hi to <strong id="partner-alias"></strong>
+            </p>
+            <p class="reveal-seat">
+              Seat hint: <span id="partner-seat"></span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Solo / Find Match Card -->
+        <div id="solo-card" class="card spark-card hidden">
+          <div class="spark-pill">☕ Café Lounge</div>
+          <h2 id="solo-title"></h2>
+          <p id="solo-prompt" class="spark-prompt"></p>
+          <div class="questions-box">
+            <div class="questions-label">While you sip</div>
+            <ul id="solo-questions"></ul>
+          </div>
+          <div class="consent-row">
+            <button id="find-match-btn" type="button" class="btn btn-primary">
+              Find a Conversation Card
+            </button>
+            <button id="refresh-btn" type="button" class="btn btn-ghost">Refresh</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

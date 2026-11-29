@@ -1,0 +1,26 @@
+[
+  {
+    "session_id": "demo-guest-roast-1",
+    "cafe_id": "roast42",
+    "tags": ["startups", "anime", "coffee-nerd"],
+    "alias": "Maya",
+    "seat_hint": "Corner wooden table by the bookshelf",
+    "auto_accept": true
+  },
+  {
+    "session_id": "demo-guest-roast-2",
+    "cafe_id": "roast42",
+    "tags": ["football", "new-in-town", "running"],
+    "alias": "Rohan",
+    "seat_hint": "Window bar stool #2",
+    "auto_accept": false
+  },
+  {
+    "session_id": "demo-guest-brew-1",
+    "cafe_id": "brew88",
+    "tags": ["design", "startups", "podcasts"],
+    "alias": "Zara",
+    "seat_hint": "Patio bench near the plants",
+    "auto_accept": true
+  }
+]

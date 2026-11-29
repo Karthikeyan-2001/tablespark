@@ -1,0 +1,23 @@
+[
+  {
+    "cafe_id": "roast42",
+    "join_code": "ROAST42",
+    "name": "Blue Tokai — Indiranagar",
+    "neighborhood": "100 Feet Rd, Bengaluru",
+    "active": true
+  },
+  {
+    "cafe_id": "brew88",
+    "join_code": "BREW88",
+    "name": "Third Wave — Bandra West",
+    "neighborhood": "Pali Hill, Mumbai",
+    "active": true
+  },
+  {
+    "cafe_id": "filter7",
+    "join_code": "FILTER7",
+    "name": "Araku Coffee — Khan Market",
+    "neighborhood": "Middle Lane, New Delhi",
+    "active": true
+  }
+]

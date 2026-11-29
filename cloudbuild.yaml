@@ -1,0 +1,166 @@
+# cloudbuild.yaml — TableSpark CI/CD pipeline
+# Triggered on push to `main` branch.
+# Steps: install → lint/test → build image → push → deploy to Cloud Run
+#
+# Substitutions (set when creating the trigger):
+#   _REGION          asia-south1
+#   _AR_REPO         tablespark-images
+#   _SERVICE         tablespark-web
+#   _SERVICE_ACCOUNT tablespark-run-sa@${PROJECT_ID}.iam.gserviceaccount.com
+#
+# Cloud Build service account: tablespark-build-sa (set in trigger.sh)
+# Budget impact: Cloud Build free tier = 120 build-minutes/day.
+# A typical push builds in ~3 min → well within free tier.
+
+substitutions:
+  _REGION: asia-south1
+  _AR_REPO: tablespark-images
+  _SERVICE: tablespark-web
+  # fully-qualified SA resolved at trigger creation time
+  _RUN_SA: tablespark-run-sa@${PROJECT_ID}.iam.gserviceaccount.com
+
+options:
+  # Use a faster machine type (still free-tier eligible for small builds)
+  machineType: E2_MEDIUM
+  logging: CLOUD_LOGGING_ONLY
+  # Fail fast: stop on first error
+  substitution_option: ALLOW_LOOSE
+
+# ---------------------------------------------------------------------------
+# Step 1 — Install production + dev dependencies
+# ---------------------------------------------------------------------------
+steps:
+  - id: npm-install
+    name: node:22-alpine
+    entrypoint: npm
+    args: [ci, --prefer-offline]
+    # `npm ci` is deterministic and uses package-lock.json
+    # node_modules cached in Cloud Build workspace volume automatically
+
+  # ---------------------------------------------------------------------------
+  # Step 2 — Run unit + integration tests (memory store, no live GCP calls)
+  # ---------------------------------------------------------------------------
+  - id: npm-test
+    name: node:22-alpine
+    entrypoint: npm
+    args: [test]
+    env:
+      - NODE_ENV=test
+      - USE_FIRESTORE=false
+      # Deterministic eval mode — no live Gemini calls in CI
+      - RUN_LIVE_GEMINI_EVAL=false
+    waitFor: [npm-install]
+
+  # ---------------------------------------------------------------------------
+  # Step 3 — Run Gemini eval suite in DETERMINISTIC mode (no API key needed)
+  # ---------------------------------------------------------------------------
+  - id: npm-eval
+    name: node:22-alpine
+    entrypoint: npm
+    args: [run, eval]
+    env:
+      - NODE_ENV=test
+      - USE_FIRESTORE=false
+      - RUN_LIVE_GEMINI_EVAL=false
+    waitFor: [npm-test]
+
+  # ---------------------------------------------------------------------------
+  # Step 4 — Build Docker image, tag with commit SHA and "latest"
+  # ---------------------------------------------------------------------------
+  - id: docker-build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:${SHORT_SHA}
+      - --tag
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:latest
+      - --cache-from
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:latest
+      - .
+    waitFor: [npm-eval]
+
+  # ---------------------------------------------------------------------------
+  # Step 5 — Push both tags to Artifact Registry
+  # ---------------------------------------------------------------------------
+  - id: docker-push-sha
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:${SHORT_SHA}
+    waitFor: [docker-build]
+
+  - id: docker-push-latest
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:latest
+    waitFor: [docker-build]
+
+  # ---------------------------------------------------------------------------
+  # Step 6 — Deploy to Cloud Run (zero-downtime rolling update)
+  # ---------------------------------------------------------------------------
+  - id: cloud-run-deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      - --service-account=${_RUN_SA}
+      - --set-secrets=SESSION_SECRET=tablespark-session-secret:latest
+      - --set-env-vars=NODE_ENV=production,USE_FIRESTORE=true,GOOGLE_CLOUD_PROJECT=${PROJECT_ID}
+      - --memory=512Mi
+      - --cpu=1
+      - --min-instances=0
+      - --max-instances=2
+      - --concurrency=80
+      - --timeout=30s
+      - --no-allow-unauthenticated
+      - --ingress=all
+      - --tag=sha-${SHORT_SHA}
+    waitFor: [docker-push-sha, docker-push-latest]
+
+  # ---------------------------------------------------------------------------
+  # Step 7 — Smoke test: hit /healthz on the new revision
+  # ---------------------------------------------------------------------------
+  - id: smoke-test
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+
+        # Get the URL of the newly deployed service
+        SERVICE_URL=$(gcloud run services describe ${_SERVICE} \
+          --region=${_REGION} \
+          --format='value(status.url)')
+
+        echo "Service URL: $SERVICE_URL"
+
+        # Fetch an identity token for the invoker
+        TOKEN=$(gcloud auth print-identity-token)
+
+        # Hit /healthz — expect {"status":"ok"}
+        RESPONSE=$(curl -sf -H "Authorization: Bearer $TOKEN" "$SERVICE_URL/healthz")
+        echo "Health response: $RESPONSE"
+
+        STATUS=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")
+        if [ "$STATUS" != "ok" ]; then
+          echo "ERROR: /healthz returned unexpected status: $STATUS"
+          exit 1
+        fi
+
+        echo "✅ Smoke test passed — revision sha-${SHORT_SHA} is healthy"
+    waitFor: [cloud-run-deploy]
+
+# ---------------------------------------------------------------------------
+# Images to store in Artifact Registry (also triggers vulnerability scanning)
+# ---------------------------------------------------------------------------
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/tablespark:latest
